@@ -2,9 +2,13 @@ package org.nimko.com.ai;
 
 import static org.nimko.com.util.BotUtils.buildUserContentNew;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.nimko.com.config.AiChatProperties;
 import org.nimko.com.util.BotUtils;
 import org.slf4j.Logger;
@@ -33,8 +37,18 @@ public class AiChatService {
   private final AiChatProperties properties;
   private final RestClient primaryRestClient;
   private final RestClient secondaryRestClient;
+  private final Clock clock;
+  /** Chain position the requested model has dropped to today, by requested model. */
+  private final Map<String, Integer> stageByModel = new HashMap<>();
+  private LocalDate stageDay;
 
   public AiChatService(final String transcriptionModel, final AiChatProperties properties) {
+    this(transcriptionModel, properties, Clock.systemDefaultZone());
+  }
+
+  public AiChatService(final String transcriptionModel, final AiChatProperties properties,
+      final Clock clock) {
+    this.clock = clock;
     this.transcriptionModel = transcriptionModel;
     this.properties = properties;
     this.primaryRestClient = buildClient(properties, properties.apiKey());
@@ -226,25 +240,30 @@ public class AiChatService {
    * same key after a short pause otherwise. An exhausted quota is not repeated on the same
    * key - it will not refill that fast.
    *
-   * <p>Nothing is remembered between calls: as soon as the provider recovers, the next
-   * request goes back to the primary key and the configured model.
+   * <p>The chain position a model has dropped to is remembered until the end of the day
+   * (in the application time zone): later requests start there instead of retrying the
+   * exhausted models. The first request of a new day starts at the top again. The key is
+   * not remembered - every request begins on its preferred key.
    */
   private String postWithModelFallback(final List<RestClient> clients, final String model,
       final List<ChatMessage> messages, final double temperature) {
     final List<String> chain = GeminiModelFallback.chainFor(model);
+    final int startStage = Math.min(currentStage(model), Math.max(0, chain.size() - 1));
 
     for (int keyIndex = 0; keyIndex < clients.size(); keyIndex++) {
       final RestClient client = clients.get(keyIndex);
       final boolean hasReserveKey = keyIndex < clients.size() - 1;
       boolean keyExhausted = false;
 
-      for (int i = 0; i < chain.size() && !keyExhausted; i++) {
+      for (int i = startStage; i < chain.size() && !keyExhausted; i++) {
         final String currentModel = chain.get(i);
         final boolean hasOlderModel = i < chain.size() - 1;
 
         RuntimeException failure;
         try {
-          return post(client, currentModel, messages, temperature);
+          final String answer = post(client, currentModel, messages, temperature);
+          rememberStage(model, i, startStage);
+          return answer;
         } catch (final RuntimeException ex) {
           if (!GeminiModelFallback.isRetryable(ex)) {
             log.error("Failed to query AI provider with model {}", currentModel, ex);
@@ -265,7 +284,9 @@ public class AiChatService {
             return REQUEST_FAILED;
           }
           try {
-            return post(retryClient, currentModel, messages, temperature);
+            final String answer = post(retryClient, currentModel, messages, temperature);
+            rememberStage(model, i, startStage);
+            return answer;
           } catch (final RuntimeException ex) {
             if (!GeminiModelFallback.isRetryable(ex)) {
               log.error("Failed to query AI provider with model {}", currentModel, ex);
@@ -290,6 +311,28 @@ public class AiChatService {
     }
 
     return REQUEST_FAILED;
+  }
+
+  /** Chain position to start from today; resets to the top when a new day has begun. */
+  private synchronized int currentStage(final String model) {
+    final LocalDate today = LocalDate.now(clock);
+    if (!today.equals(stageDay)) {
+      if (!stageByModel.isEmpty()) {
+        log.info("New day {}: AI model chain reset to the top", today);
+      }
+      stageByModel.clear();
+      stageDay = today;
+    }
+    return stageByModel.getOrDefault(model, 0);
+  }
+
+  private synchronized void rememberStage(final String model, final int stage,
+      final int startStage) {
+    if (stage > startStage) {
+      log.warn("Staying on chain position {} for model {} until the end of the day",
+          stage, model);
+      stageByModel.put(model, stage);
+    }
   }
 
   private String post(final RestClient client, final String model,

@@ -22,8 +22,10 @@ public class AppConfig {
 
   @Bean
   AiChatService aiChatService(final AiChatProperties aiProperties,
-      final @Value("${transcription-model}") String transcriptionModel) {
-    return new AiChatService(transcriptionModel, aiProperties);
+      final @Value("${transcription-model}") String transcriptionModel,
+      final ZoneId appZoneId) {
+    return new AiChatService(transcriptionModel, aiProperties,
+        java.time.Clock.system(appZoneId));
   }
 
   @Bean

@@ -9,6 +9,7 @@
 | `/natalia_cv` | `static/resume_natalia.html` | `natalia_cv()` |
 | `/sophiya_cv` | `static/cv_sofia_nimko_new_photo.html` | `sophiya_cv()` |
 | `/oleksandr_nimko_ml_cv` | `static/cv_oleksandr_nimko_ml.html` | `oleksandr_nimko_ml_cv()` |
+| `/china` | редирект 302 на https://nata170282-pixel.github.io/chinese-flashcards/ | `china()` |
 
 ## Соглашения
 

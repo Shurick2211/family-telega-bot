@@ -44,6 +44,8 @@
 
 | Дата | Задача | Цель | Источник |
 |---|---|---|---|
+| 2026-12-20 | Суточный сброс цепочки моделей AI на старшую модель | 2 | [001](specs/001-daily-model-reset/spec.md) |
+| 2026-12-20 | `GET /china` — редирект на chinese-flashcards | 3 | [002](specs/002-china-page/spec.md) |
 | 2026-12-20 | Spec-driven процесс: `docs/development/`, шаблоны, навык `spec-driven` | 4 | — |
 | 2026-12-20 | Навыки Claude: `add-html-page`, `edit-ai-services`, `edit-bot-logic`, `deploy-termux`, `termux-logs-fix` | 4 | `.claude/skills/` |
 | 2026-12-20 | `CLAUDE.md` и документация `docs/` (архитектура, команды, сервисы, AI, конфигурация, страницы), сверены с кодом | 4 | `docs/` |
