@@ -503,8 +503,21 @@
             }
         }
 
+        .timeline-item,.edu-item,.sidebar-section {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .section-title {
+            break-after: avoid;
+            page-break-after: avoid;
+        }
+
         /* PRINT STYLING (Recruiter export) */
         @media print {
+            @page {
+                margin: 1.5cm;
+            }
+
             body {
                 background-color: var(--white);
                 color: #000;
@@ -934,29 +947,60 @@ document.addEventListener('DOMContentLoaded', function() {
     toolbar.appendChild(btnPrint);
     document.body.appendChild(toolbar);
 
+    function addPdfLinks(pdf, element, marginCm) {
+        var links = element.querySelectorAll('a[href]');
+        if (!links.length) return;
+
+        var pageWidth = pdf.internal.pageSize.getWidth();
+        var pageHeight = pdf.internal.pageSize.getHeight();
+        var innerWidth = pageWidth - marginCm * 2;
+        var innerHeight = pageHeight - marginCm * 2;
+        var scale = innerWidth / element.scrollWidth;
+        var pxPageHeight = innerHeight / scale;
+
+        var containerRect = element.getBoundingClientRect();
+        links.forEach(function(link) {
+            var rect = link.getBoundingClientRect();
+            var top = rect.top - containerRect.top;
+            var left = rect.left - containerRect.left;
+            var pageIndex = Math.floor(top / pxPageHeight);
+            var x = left * scale + marginCm;
+            var y = (top - pageIndex * pxPageHeight) * scale + marginCm;
+            var w = rect.width * scale;
+            var h = rect.height * scale;
+
+            pdf.setPage(pageIndex + 1);
+            pdf.link(x, y, w, h, { url: link.href });
+        });
+    }
+
     function downloadVisualPDF() {
         btnDownload.disabled = true;
         var originalText = btnDownload.innerHTML;
         btnDownload.innerHTML = isEn ? 'Generating...' : 'Генерація...';
-        
+
         var element = document.querySelector('.resume') || document.querySelector('.cv-container');
-        
+
         toolbar.style.display = 'none';
-        
+
+        var marginCm = 1.5;
         var opt = {
-            margin:       0,
+            margin:       marginCm,
             filename:     document.title + '.pdf',
             image:        { type: 'jpeg', quality: 0.98 },
-            html2canvas:  { 
-                scale: 2, 
-                useCORS: true, 
+            html2canvas:  {
+                scale: 2,
+                useCORS: true,
                 logging: false,
                 letterRendering: true
             },
-            jsPDF:        { unit: 'in', format: 'a4', orientation: 'portrait' }
+            jsPDF:        { unit: 'cm', format: 'a4', orientation: 'portrait' },
+            pagebreak:    { mode: ['css'] }
         };
 
-        html2pdf().set(opt).from(element).save().then(function() {
+        html2pdf().set(opt).from(element).toPdf().get('pdf').then(function(pdf) {
+            addPdfLinks(pdf, element, marginCm);
+        }).save().then(function() {
             toolbar.style.display = '';
             btnDownload.disabled = false;
             btnDownload.innerHTML = originalText;

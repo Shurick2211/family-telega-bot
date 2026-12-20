@@ -1,5 +1,6 @@
 package org.nimko.com.ai;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -62,6 +63,21 @@ final class GeminiModelFallback {
       "quota exceeded",
       "quota_exceeded");
 
+  /**
+   * Markers of a provider that is momentarily overloaded rather than out of quota. Gemini
+   * reports a demand spike as HTTP 503 {@code UNAVAILABLE}, which is just as retryable on
+   * an older model as an exhausted quota is.
+   */
+  private static final List<String> OVERLOADED_MARKERS = List.of(
+      "unavailable",
+      "overloaded",
+      "high demand",
+      "try again later",
+      "internal error");
+
+  /** Statuses that mean "ask again", either on the same model or on an older one. */
+  private static final Set<Integer> RETRYABLE_STATUSES = Set.of(429, 500, 502, 503, 504);
+
   private static final int MAX_CAUSE_DEPTH = 5;
 
   private GeminiModelFallback() {
@@ -118,11 +134,11 @@ final class GeminiModelFallback {
   static boolean isRateLimited(final Throwable error) {
     Throwable current = error;
     for (int depth = 0; current != null && depth < MAX_CAUSE_DEPTH; depth++) {
-      if (current instanceof RestClientResponseException response
+      if (current instanceof final RestClientResponseException response
           && response.getStatusCode().value() == 429) {
         return true;
       }
-      if (containsMarker(current.getMessage())) {
+      if (containsMarker(current.getMessage(), RATE_LIMIT_MARKERS)) {
         return true;
       }
       if (current.getCause() == current) {
@@ -133,12 +149,39 @@ final class GeminiModelFallback {
     return false;
   }
 
-  private static boolean containsMarker(final String message) {
+  /**
+   * Tells a failure worth repeating apart from one that will fail the same way again: an
+   * exhausted quota, an overloaded provider (HTTP 5xx) or a broken connection. Anything
+   * else - a malformed request, a missing model, a bad key - is final.
+   */
+  static boolean isRetryable(final Throwable error) {
+    Throwable current = error;
+    for (int depth = 0; current != null && depth < MAX_CAUSE_DEPTH; depth++) {
+      if (current instanceof final RestClientResponseException response
+          && RETRYABLE_STATUSES.contains(response.getStatusCode().value())) {
+        return true;
+      }
+      if (current instanceof IOException) {
+        return true;
+      }
+      if (containsMarker(current.getMessage(), RATE_LIMIT_MARKERS)
+          || containsMarker(current.getMessage(), OVERLOADED_MARKERS)) {
+        return true;
+      }
+      if (current.getCause() == current) {
+        break;
+      }
+      current = current.getCause();
+    }
+    return false;
+  }
+
+  private static boolean containsMarker(final String message, final List<String> markers) {
     if (StringUtils.isBlank(message)) {
       return false;
     }
     final String lower = message.toLowerCase(Locale.ROOT);
-    return RATE_LIMIT_MARKERS.stream().anyMatch(lower::contains);
+    return markers.stream().anyMatch(lower::contains);
   }
 
   /** Compares versions component by component, so that 3.10 counts as newer than 3.9. */

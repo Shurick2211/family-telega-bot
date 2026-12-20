@@ -23,6 +23,11 @@ public class AiChatService {
   private static final double TRANSLATION_TEMPERATURE = 0.2d;
   private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(30);
   private static final Duration READ_TIMEOUT = Duration.ofMinutes(5);
+  /** Pause before the single repeat of an overloaded model: enough for a demand spike. */
+  private static final long RETRY_DELAY_MILLIS = 700L;
+  private static final String NOT_CONFIGURED = "AI provider is not configured.";
+  private static final String REQUEST_FAILED = "AI provider request failed.";
+  private static final String EMPTY_RESPONSE = "AI provider returned an empty response.";
   private final String transcriptionModel;
 
   private final AiChatProperties properties;
@@ -95,9 +100,29 @@ public class AiChatService {
     return askInternal(prompt, imageBytes, mimeType, false, null);
   }
 
+  /**
+   * A news post is processed as news whether or not it carries a picture. The picture is an
+   * attachment to the text, so when the request that includes it fails - a model that will
+   * not take images, a payload too large for the provider - the very same news prompt is
+   * sent once more without it rather than leaving the post unanswered.
+   */
   public String askNewsWithImage(final String prompt, final byte[] imageBytes,
       final String mimeType) {
-    return askInternal(prompt, imageBytes, mimeType, true, null);
+    log.info("Ask news with image!!!");
+    final String answer = askInternal(prompt, imageBytes, mimeType, true, null);
+
+    final boolean hasImage = imageBytes != null && imageBytes.length > 0;
+    if (!hasImage || !isProviderFailure(answer)) {
+      return answer;
+    }
+
+    log.warn("News request with image came back as \"{}\", retrying the text alone", answer);
+    return askInternal(prompt, null, null, true, null);
+  }
+
+  /** True when the answer is one of our own placeholders rather than a model reply. */
+  private static boolean isProviderFailure(final String answer) {
+    return REQUEST_FAILED.equals(answer) || EMPTY_RESPONSE.equals(answer);
   }
 
   public String askArticle(final String prompt) {
@@ -125,14 +150,14 @@ public class AiChatService {
   private String askInternalWithSystem(final String prompt, final String systemPrompt,
       final double temperature) {
     if (!properties.isConfigured()) {
-      return "AI provider is not configured.";
+      return NOT_CONFIGURED;
     }
 
     final String userPrompt = StringUtils.isNotBlank(prompt) ? prompt.trim() : "";
 
     final List<RestClient> clients = resolveClients(false);
     if (clients.isEmpty()) {
-      return "AI provider is not configured.";
+      return NOT_CONFIGURED;
     }
 
     return postWithModelFallback(clients, properties.defaultModel(), List.of(
@@ -166,7 +191,7 @@ public class AiChatService {
   private String askInternal(final String prompt, final byte[] imageBytes, final String mimeType,
       final boolean news, final String model) {
     if (!properties.isConfigured()) {
-      return "AI provider is not configured.";
+      return NOT_CONFIGURED;
     }
 
     final double temperature = news ? 0.0d : 0.5d;
@@ -178,7 +203,7 @@ public class AiChatService {
 
     final List<RestClient> clients = resolveClients(news);
     if (clients.isEmpty()) {
-      return "AI provider is not configured.";
+      return NOT_CONFIGURED;
     }
 
     return postWithModelFallback(clients, currentModel, List.of(
@@ -189,13 +214,20 @@ public class AiChatService {
 
 
   /**
-   * Sends the request, walking down the Gemini model chain while the provider reports a
-   * rate limit, and switching to the other API key once every model is exhausted on the
-   * current one. Any other failure stops the walk at once - retrying an older model or a
-   * second key only makes sense for a quota problem.
+   * Sends the request, walking down the Gemini model chain while the provider keeps
+   * failing in a way worth repeating - an exhausted quota or a momentary overload - and
+   * switching to the other API key once every model is exhausted on the current one. Any
+   * other failure stops the walk at once: an older model or a second key would answer a
+   * malformed request exactly the same way.
    *
-   * <p>Nothing is remembered between calls: as soon as a quota resets, the next request
-   * goes back to the primary key and the configured model.
+   * <p>An overloaded model gets one immediate second attempt before the downgrade, because
+   * a demand spike usually clears within a second and sliding down to lite for it is
+   * wasteful. That repeat uses the reserve key when one is configured, falling back to the
+   * same key after a short pause otherwise. An exhausted quota is not repeated on the same
+   * key - it will not refill that fast.
+   *
+   * <p>Nothing is remembered between calls: as soon as the provider recovers, the next
+   * request goes back to the primary key and the configured model.
    */
   private String postWithModelFallback(final List<RestClient> clients, final String model,
       final List<ChatMessage> messages, final double temperature) {
@@ -210,35 +242,79 @@ public class AiChatService {
         final String currentModel = chain.get(i);
         final boolean hasOlderModel = i < chain.size() - 1;
 
+        RuntimeException failure;
         try {
-          return readContent(client.post()
-              .uri("/chat/completions")
-              .contentType(MediaType.APPLICATION_JSON)
-              .body(new ChatCompletionRequest(currentModel, messages, temperature))
-              .retrieve()
-              .body(ChatCompletionResponse.class));
+          return post(client, currentModel, messages, temperature);
         } catch (final RuntimeException ex) {
-          if (!GeminiModelFallback.isRateLimited(ex)) {
+          if (!GeminiModelFallback.isRetryable(ex)) {
             log.error("Failed to query AI provider with model {}", currentModel, ex);
-            return "AI provider request failed.";
+            return REQUEST_FAILED;
           }
+          failure = ex;
+        }
 
-          if (hasOlderModel) {
-            log.warn("Model {} is rate limited on API key #{}, retrying with {}",
-                currentModel, keyIndex + 1, chain.get(i + 1));
-          } else if (hasReserveKey) {
-            log.warn("Every model is rate limited on API key #{}, switching to key #{}",
-                keyIndex + 1, keyIndex + 2);
-            keyExhausted = true;
-          } else {
-            log.error("Every model is rate limited on every configured API key", ex);
-            return "AI provider request failed.";
+        // A quota does not refill in a second, so only an overload is worth repeating.
+        if (!GeminiModelFallback.isRateLimited(failure)) {
+          // The repeat goes through the reserve key when there is one: a second key may be
+          // routed elsewhere by the provider. Without it the same key is tried again after
+          // a pause, which is all a demand spike usually needs.
+          final RestClient retryClient = hasReserveKey ? clients.get(keyIndex + 1) : client;
+          log.warn("Model {} is unavailable on API key #{}, retrying it once on key #{}",
+              currentModel, keyIndex + 1, hasReserveKey ? keyIndex + 2 : keyIndex + 1);
+          if (!hasReserveKey && !sleepBeforeRetry()) {
+            return REQUEST_FAILED;
           }
+          try {
+            return post(retryClient, currentModel, messages, temperature);
+          } catch (final RuntimeException ex) {
+            if (!GeminiModelFallback.isRetryable(ex)) {
+              log.error("Failed to query AI provider with model {}", currentModel, ex);
+              return REQUEST_FAILED;
+            }
+            failure = ex;
+          }
+        }
+
+        if (hasOlderModel) {
+          log.warn("Model {} is unavailable on API key #{}, falling back to {}",
+              currentModel, keyIndex + 1, chain.get(i + 1));
+        } else if (hasReserveKey) {
+          log.warn("Every model is unavailable on API key #{}, switching to key #{}",
+              keyIndex + 1, keyIndex + 2);
+          keyExhausted = true;
+        } else {
+          log.error("Every model is unavailable on every configured API key", failure);
+          return REQUEST_FAILED;
         }
       }
     }
 
-    return "AI provider request failed.";
+    return REQUEST_FAILED;
+  }
+
+  private String post(final RestClient client, final String model,
+      final List<ChatMessage> messages, final double temperature) {
+    final String answer = readContent(client.post()
+        .uri("/chat/completions")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(new ChatCompletionRequest(model, messages, temperature))
+        .retrieve()
+        .body(ChatCompletionResponse.class));
+    // Only failures used to leave a trace, so a silent bot was indistinguishable from a
+    // working one in the log. One line per answered request closes that gap.
+    log.info("Model {} answered with {} characters", model, answer.length());
+    return answer;
+  }
+
+  /** Returns false when the wait was interrupted and the request should be abandoned. */
+  private boolean sleepBeforeRetry() {
+    try {
+      Thread.sleep(RETRY_DELAY_MILLIS);
+      return true;
+    } catch (final InterruptedException ex) {
+      Thread.currentThread().interrupt();
+      return false;
+    }
   }
 
   private String readContent(final ChatCompletionResponse response) {
@@ -248,7 +324,7 @@ public class AiChatService {
             : BotUtils.extractContent(response.choices().get(0).message());
 
     if (StringUtils.isBlank(content)) {
-      return "AI provider returned an empty response.";
+      return EMPTY_RESPONSE;
     }
 
     return content.trim();

@@ -236,9 +236,16 @@ public abstract class FamilyBot {
         .orElse(null);
 
     if (response != null) {
-      if (response.newsResponse()) {
+      // A blank reply is dropped without a word further down, which looks exactly like a
+      // bot that never answered - so say it here.
+      if (StringUtils.isBlank(response.text())) {
+        log.warn("Nothing to send to chat {}: the reply text is empty", chatId);
+      } else if (response.newsResponse()) {
+        log.info("Sending news reply to chat {} ({} characters)", chatId,
+            response.text().length());
         botSenderService.sendNewsReply(chatId, response.text(), hasPhoto ? imageBytes : null);
       } else {
+        log.info("Sending reply to chat {} ({} characters)", chatId, response.text().length());
         botSenderService.sendReply(chatId, response.text(), hasPhoto ? imageBytes : null);
       }
     }
