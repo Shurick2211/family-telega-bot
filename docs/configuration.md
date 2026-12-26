@@ -25,6 +25,8 @@
 | `TRANSCRIPTION_MODEL` | нет | `gemini-3.5-flash-lite` | Расшифровка |
 | `TTS_MODEL` | нет | `gemini-3.1-flash-tts-preview` | Озвучка |
 | `TTS_VOICE` | нет | `Puck` | Голос TTS |
+| `OLLAMA_BASE_URL` | нет | `http://localhost:11434` | Ollama для ответов «лама» (Termux, тот же телефон) |
+| `OLLAMA_MODEL` | нет | `bot-qwen` | Локальная модель для «лама» |
 
 `AiChatProperties.isConfigured()` = заданы base-url, ключ, модель (и второй ключ, если `ENABLE_SECONDARY`).
 

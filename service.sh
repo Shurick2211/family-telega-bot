@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/sh
-# Подгружаем окружение Termux (чтобы пути к java и утилитам были доступны)
+# Load the Termux environment so that java and the tools are on the path
 export PREFIX=/data/data/com.termux/files/usr
 export PATH=$PREFIX/bin:$PATH
 
@@ -12,8 +12,8 @@ if command -v termux-wake-lock >/dev/null 2>&1; then
   termux-wake-lock
 fi
 
-# Переходим в директорию вашего скрипта
+# Go to the directory of the start script
 cd /data/data/com.termux/files/home/storage/project
 
-# Запускаем ваш скрипт (exec передает управление runit)
+# Run the start script (exec hands control over to runit)
 exec bash start.sh

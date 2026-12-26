@@ -1,5 +1,10 @@
 package org.nimko.com.util;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import java.util.Deque;
+import java.util.ArrayDeque;
 import static org.nimko.com.util.ReadResourceUtils.readResourceFile;
 
 import java.net.URI;
@@ -34,6 +39,11 @@ public final class BotUtils {
   private static final Pattern URL_PATTERN = Pattern.compile("https?://[^\\s)\\]>\"']+");
 
   public static final String[] BOT_NAMES = {"айріс", "айрис", "iris", "бот"};
+  private static final Pattern LAMA_PREFIX =
+      Pattern.compile("^(лама|lama)(?![\\p{L}\\p{N}_])",
+          Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+  public static final String LAMA_MARK = "🦙 ";
+  private static final int LAMA_CONTEXT_LIMIT = 2000;
   public static final String ADDITIONAL_INFO = """
       \n
       (Примітка: Нам не вдалося автоматично завантажити вміст цих посилань.
@@ -78,6 +88,79 @@ public final class BotUtils {
       }
     }
     return trimmed;
+  }
+
+  public static boolean startsWithLamaPrefix(final String text) {
+    if (StringUtils.isBlank(text)) {
+      return false;
+    }
+    return LAMA_PREFIX.matcher(text.trim()).find();
+  }
+
+  public static String stripLamaPrefix(final String text) {
+    if (StringUtils.isBlank(text)) {
+      return text;
+    }
+    final String trimmed = text.trim();
+    final String lower = trimmed.toLowerCase();
+
+    final String prefix = lower.startsWith("лама") ? "лама" : "lama";
+    if (!lower.startsWith(prefix)) {
+      return trimmed;
+    }
+    String cut = trimmed.substring(prefix.length()).trim();
+    if (cut.startsWith(",") || cut.startsWith(":")) {
+      cut = cut.substring(1).trim();
+    }
+    return cut;
+  }
+
+  /**
+   * Builds the local model request: the newest chat messages that fit into
+   * {@link #LAMA_CONTEXT_LIMIT} characters, followed by the question.
+   */
+  public static String lamaUserMessage(final List<String> history, final String question,
+      final String quoted, final ObjectMapper objectMapper) {
+    final Deque<String> lines = new ArrayDeque<>();
+    int length = 0;
+    for (int i = history.size() - 1; i >= 0; i--) {
+      final String line;
+      try {
+        final JsonNode entry = objectMapper.readTree(history.get(i));
+        line = entry.path("name").asText() + ": " + entry.path("message").asText();
+      } catch (final JsonProcessingException ex) {
+        log.warn("Skipping unreadable chat context entry: {}", ex.getMessage());
+        continue;
+      }
+      length += line.length() + 1;
+      if (length > LAMA_CONTEXT_LIMIT) {
+        break;
+      }
+      lines.addFirst(line);
+    }
+    final String request = StringUtils.isBlank(quoted)
+        ? question
+        : "Сообщение, на которое отвечают: " + StringUtils.truncate(quoted, LAMA_CONTEXT_LIMIT)
+            + "\n" + StringUtils.defaultString(question);
+    if (lines.isEmpty()) {
+      return request;
+    }
+    return "Переписка чата:\n" + String.join("\n", lines) + "\n\nВопрос: " + request;
+  }
+
+  public static String stripMention(final String text, final String botUsername) {
+    final String mention = "@" + botUsername;
+    return StringUtils.startsWithIgnoreCase(text, mention)
+        ? text.substring(mention.length()).trim()
+        : text;
+  }
+
+  public static String stripLamaMark(final String text) {
+    return StringUtils.removeStart(text, LAMA_MARK);
+  }
+
+  public static String lamaPrompt() {
+    return readResourceFile("prompts/lama.txt");
   }
 
   public static String stripBotPrefix(final String text, final String botUsername,

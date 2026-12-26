@@ -10,7 +10,11 @@ public record AiChatProperties(
     String apiKeySecondary,
     boolean enableSecondary,
     String defaultModel,
-    String systemPrompt) {
+    String systemPrompt,
+    Local local) {
+
+  public record Local(String baseUrl, String model) {
+  }
 
   public boolean isConfigured() {
     final boolean baseConfigured = StringUtils.isNotBlank(apiBaseUrl)

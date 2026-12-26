@@ -4,5 +4,6 @@
 |---|---|---|---|
 | 001 | Суточный сброс цепочки моделей AI | done | `001-daily-model-reset/` |
 | 002 | Страница /china (редирект) | done | `002-china-page/` |
+| 003 | Команда «лама»: ответы локальной AI-модели (Ollama) | done | `003-lama-command/` |
 
 Новая спека: скопируй `../templates/spec.md` и `../templates/plan.md` в `specs/NNN-<slug>/`, добавь строку сюда.

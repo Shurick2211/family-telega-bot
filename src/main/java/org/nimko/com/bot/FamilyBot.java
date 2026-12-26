@@ -6,11 +6,14 @@ import static org.nimko.com.util.TranscribedUtils.getTranscribed;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.nimko.com.ai.AiChatService;
+import org.nimko.com.ai.LocalAiChatService;
 import org.nimko.com.bot.commands.CommandProcess;
 import org.nimko.com.bot.dto.ReplyData;
 import org.nimko.com.bot.messenger.IncomingMessage;
@@ -35,6 +38,7 @@ public abstract class FamilyBot {
 
   protected final String botUsername;
   protected final AiChatService aiChatService;
+  protected final LocalAiChatService localAiChatService;
   protected final AudioConverter audioConverter;
   protected final MediaDownloadService mediaDownloadService;
   protected final boolean needAutoTranscribe;
@@ -45,8 +49,10 @@ public abstract class FamilyBot {
   protected final ChatContextRepository chatContextRepository;
   protected final ObjectMapper objectMapper;
   protected final long newsChatId;
+  private final LamaMemory lamaMemory = new LamaMemory();
 
   protected FamilyBot(final String botUsername, final AiChatService aiChatService,
+      final LocalAiChatService localAiChatService,
       final AudioConverter audioConverter, final MediaDownloadService mediaDownloadService,
       final boolean needAutoTranscribe, final I18nService i18nService,
       final BotSenderService botSenderService, final List<CommandProcess> commandProcesses,
@@ -54,6 +60,7 @@ public abstract class FamilyBot {
       final ObjectMapper objectMapper, final long newsChatId) {
     this.botUsername = botUsername;
     this.aiChatService = aiChatService;
+    this.localAiChatService = localAiChatService;
     this.audioConverter = audioConverter;
     this.mediaDownloadService = mediaDownloadService;
     this.needAutoTranscribe = needAutoTranscribe;
@@ -212,6 +219,13 @@ public abstract class FamilyBot {
       return;
     }
 
+    // Called the same ways as Iris: name first, "@bot lama", or a reply to its own message.
+    final String lamaText = BotUtils.stripMention(normalizedText, botUsername);
+    final boolean namesLama = BotUtils.startsWithLamaPrefix(lamaText);
+    final boolean forLama = namesLama
+        || (!hasPhoto && !isCommand && isReplyToLama(message)
+            && !BotUtils.isAddressedToBot(normalizedText, botUsername));
+
     if (groupChat) {
       if (StringUtils.isBlank(text)) {
         log.info("Received empty text message in group chat");
@@ -219,7 +233,7 @@ public abstract class FamilyBot {
       }
 
       if (!BotUtils.isAddressedToBot(text, botUsername) && !message.isReplyToBot(botUsername)
-          && !isCommand) {
+          && !isCommand && !forLama) {
         addTranscribedInContext(message.getFrom().getUsername(), message.getFrom().getPersonName(),
             text, chatId, messageId, chatContextRepository, groupChat);
         log.info("Saved context in group chat");
@@ -229,6 +243,14 @@ public abstract class FamilyBot {
 
     final byte[] finalRawAudioBytes = rawAudioBytes;
     final byte[] finalExtractedAudioFromVideoBytes = extractedAudioFromVideoBytes;
+
+    // "lama <question>" without a slash goes to the local model (Ollama).
+    if (forLama) {
+      sendLamaResponse(namesLama ? BotUtils.stripLamaPrefix(lamaText) : normalizedText, message,
+          chatId);
+      return;
+    }
+
     final ReplyData response = commandProcesses.stream()
         .filter(c -> c.isCommand(BotUtils.normalizeCommand(normalizedText)))
         .findFirst().map(c -> c.execute(normalizedText, hasPhoto, imageBytes, message, chatId,
@@ -253,6 +275,52 @@ public abstract class FamilyBot {
 
   protected final void handleReaction(final ReactionEvent reactionEvent) {
     commandProcesses.forEach(c -> c.handleReaction(reactionEvent));
+  }
+
+  /**
+   * Asks the local model (Ollama) and sends the answer back asynchronously. The heavy work runs
+   * off the polling thread; a failure is reported to the user through i18n instead of silently
+   * dropping the message.
+   */
+  private void sendLamaResponse(final String question, final IncomingMessage message,
+      final Long chatId) {
+    final IncomingMessage replyTo = message.getReplyToMessage();
+    final String quoted = replyTo != null ? BotUtils.stripLamaMark(replyTo.getText()) : null;
+    if (StringUtils.isAllBlank(question, quoted)) {
+      sendLamaReply(chatId, i18nService.getTranslate("lama.emptyPrompt"));
+      return;
+    }
+    log.info("Sending question to the local model for chat {} ({} characters)", chatId,
+        question.length());
+    // The shared chat context is only read: writing to it would change what Iris sees.
+    final List<String> history = new ArrayList<>(
+        getTodayContext(chatContextRepository, objectMapper, chatId, newsChatId));
+    history.addAll(lamaMemory.recent(chatId));
+    final String userMessage = BotUtils.lamaUserMessage(history, question, quoted, objectMapper);
+    final String author = message.getFrom().getPersonName();
+    CompletableFuture.runAsync(() -> {
+      try {
+        final String answer = localAiChatService.ask(BotUtils.lamaPrompt(), userMessage);
+        if (StringUtils.isBlank(answer)) {
+          throw new IllegalStateException("empty answer");
+        }
+        lamaMemory.add(chatId, author, question, answer);
+        sendLamaReply(chatId, answer);
+      } catch (final Exception e) {
+        log.error("Local model failed for chat {}: {}", chatId, e.getMessage());
+        sendLamaReply(chatId, i18nService.getTranslate("lama.error"));
+      }
+    });
+  }
+
+  /** Both assistants write from one bot account, so the local one marks its messages. */
+  private void sendLamaReply(final Long chatId, final String text) {
+    botSenderService.sendReply(chatId, BotUtils.LAMA_MARK + text, null);
+  }
+
+  private boolean isReplyToLama(final IncomingMessage message) {
+    return message.isReplyToBot(botUsername) && message.getReplyToMessage() != null
+        && StringUtils.startsWith(message.getReplyToMessage().getText(), BotUtils.LAMA_MARK);
   }
 
   private boolean isNoNews(final Long chatId) {

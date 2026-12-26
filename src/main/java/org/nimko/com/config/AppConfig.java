@@ -9,6 +9,7 @@ import java.time.ZoneId;
 import lombok.extern.slf4j.Slf4j;
 import org.nimko.com.ai.AiChatService;
 import org.nimko.com.ai.AiChatServiceAudioBook;
+import org.nimko.com.ai.LocalAiChatService;
 import org.nimko.com.services.AudioConverter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -35,6 +36,11 @@ public class AppConfig {
       final @Value("${transcription-model}") String transcriptionModel,
       final AudioConverter audioConverter) {
     return new AiChatServiceAudioBook(ttsModel, ttsVoice, transcriptionModel, aiProperties, audioConverter);
+  }
+
+  @Bean
+  LocalAiChatService localAiChatService(final AiChatProperties aiProperties) {
+    return new LocalAiChatService(aiProperties);
   }
 
   @Bean

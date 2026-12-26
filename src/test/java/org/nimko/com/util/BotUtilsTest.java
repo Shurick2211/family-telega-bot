@@ -172,4 +172,32 @@ public class BotUtilsTest {
         assertEquals(1, results.size());
         assertTrue(results.get(0).contains("old"));
     }
+
+    @Test
+    public void testStartsWithLamaPrefix_FirstWordOnly() {
+        for (String text : new String[] {"лама привет", "ЛАМА", "Lama, hi", "LaMa: hi", "  лама?"}) {
+            assertTrue(BotUtils.startsWithLamaPrefix(text), text);
+        }
+        for (String text : new String[] {"ламантин плывёт", "lamab", "привет лама", "", null}) {
+            assertFalse(BotUtils.startsWithLamaPrefix(text), String.valueOf(text));
+        }
+    }
+
+    @Test
+    public void testStripLamaPrefix() {
+        assertFalse(BotUtils.isAddressedToBot("ламантин плывёт", "test_bot"));
+        assertEquals("что это", BotUtils.stripLamaPrefix("лама, что это"));
+        assertEquals("hi", BotUtils.stripLamaPrefix("LAMA: hi"));
+        assertEquals("", BotUtils.stripLamaPrefix("лама"));
+    }
+
+    @Test
+    public void testLamaUserMessage_KeepsNewestContext() {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        String old = "{\"name\":\"A\",\"message\":\"" + "x".repeat(2000) + "\"}";
+        String fresh = "{\"name\":\"B\",\"message\":\"ужин в семь\"}";
+        String result = BotUtils.lamaUserMessage(java.util.List.of(old, fresh), "когда?", null, mapper);
+        assertEquals("Переписка чата:\nB: ужин в семь\n\nВопрос: когда?", result);
+        assertEquals("когда?", BotUtils.lamaUserMessage(java.util.List.of(), "когда?", null, mapper));
+    }
 }

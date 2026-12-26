@@ -43,6 +43,7 @@ public class TelegramFamilyBotTest {
         TelegramFamilyBot bot = new TelegramFamilyBot(
                 "test_bot",
                 aiChatService,
+                mock(org.nimko.com.ai.LocalAiChatService.class),
                 audioConverter,
                 mediaDownloadService,
                 true,
