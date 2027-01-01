@@ -32,17 +32,19 @@ class FamilyBotLamaTest {
   private final BotSenderService sender = mock(BotSenderService.class);
   private final ChatContextRepository repository = mock(ChatContextRepository.class);
   private final CommandProcess iris = mock(CommandProcess.class);
+  private final I18nService i18n = mock(I18nService.class);
   private final FamilyBot bot = new FamilyBot("test_bot", cloud, local, mock(AudioConverter.class),
-      mock(MediaDownloadService.class), false, mock(I18nService.class), sender, List.of(iris),
+      mock(MediaDownloadService.class), false, i18n, sender, List.of(iris),
       mock(MediaFileService.class), repository, new ObjectMapper(), 1L) {
   };
 
   @Test
   void groupQuestionStaysLocalAndIsRemembered() {
     when(local.ask(anyString(), anyString())).thenReturn("ответ");
+    when(i18n.getTranslate("lama.name")).thenReturn("Лама");
 
     bot.handleMessage(groupMessage("лама первый", null));
-    verify(sender, timeout(2000)).sendReply(eq(100L), eq("🦙 ответ"), any());
+    verify(sender, timeout(2000)).sendReply(eq(100L), eq("🦙 Лама:\nответ"), any());
     bot.handleMessage(groupMessage("лама второй", null));
 
     verify(local, timeout(2000)).ask(anyString(), contains("Лама: ответ"));
@@ -54,8 +56,8 @@ class FamilyBotLamaTest {
   void replyToLamaMessageAndMentionGoToLocalModel() {
     when(local.ask(anyString(), anyString())).thenReturn("ответ");
 
-    bot.handleMessage(groupMessage("а подробнее?", "🦙 Париж"));
-    verify(local, timeout(2000)).ask(anyString(), contains("Париж\nа подробнее?"));
+    bot.handleMessage(groupMessage("а подробнее?", "🦙 Лама:\nПариж"));
+    verify(local, timeout(2000)).ask(anyString(), contains("отвечают: Париж\nа подробнее?"));
 
     bot.handleMessage(groupMessage("@test_bot лама привет", null));
     verify(local, timeout(2000)).ask(anyString(), contains("привет"));

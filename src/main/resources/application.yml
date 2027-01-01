@@ -54,6 +54,13 @@ ai:
     base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
     model: ${OLLAMA_MODEL:bot-qwen}
 
+mqtt:
+  enabled: ${MQTT_ENABLED:false}
+  url: ${MQTT_URL:tcp://localhost:1883}
+  username: ${MQTT_USERNAME:mqtt}
+  password: ${MQTT_PASSWORD:mqtt}
+  topics: ${MQTT_TOPICS:temp-hum/temperature,temp-hum/humidity,temp-hum/room/temperature,temp-hum/room/humidity,temp-hum/room/pressure}
+
 transcription-model: ${TRANSCRIPTION_MODEL:gemini-3.5-flash-lite}
 tts-model: ${TTS_MODEL:gemini-3.1-flash-tts-preview}
 tts-voice: ${TTS_VOICE:Puck}

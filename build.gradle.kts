@@ -28,6 +28,7 @@ dependencies {
     implementation("org.apache.poi:poi-scratchpad:5.3.0")
     implementation("org.apache.pdfbox:pdfbox:3.0.3")
     implementation("org.apache.commons:commons-lang3:3.17.0")
+    implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
 
     compileOnly("org.projectlombok:lombok")
     annotationProcessor("org.projectlombok:lombok")

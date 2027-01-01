@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @Slf4j
-@EnableConfigurationProperties({AiChatProperties.class})
+@EnableConfigurationProperties({AiChatProperties.class, MqttProperties.class})
 public class AppConfig {
 
   @Bean

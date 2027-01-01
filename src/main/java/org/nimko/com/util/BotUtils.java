@@ -43,6 +43,8 @@ public final class BotUtils {
       Pattern.compile("^(лама|lama)(?![\\p{L}\\p{N}_])",
           Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
   public static final String LAMA_MARK = "🦙 ";
+  private static final Pattern LAMA_HEADER =
+      Pattern.compile("^" + LAMA_MARK + "(?:(?:Лама|Lama):\\s*)?");
   private static final int LAMA_CONTEXT_LIMIT = 2000;
   public static final String ADDITIONAL_INFO = """
       \n
@@ -155,8 +157,12 @@ public final class BotUtils {
         : text;
   }
 
+  public static String lamaHeader(final String name) {
+    return LAMA_MARK + name + ":\n";
+  }
+
   public static String stripLamaMark(final String text) {
-    return StringUtils.removeStart(text, LAMA_MARK);
+    return text == null ? null : LAMA_HEADER.matcher(text).replaceFirst("");
   }
 
   public static String lamaPrompt() {

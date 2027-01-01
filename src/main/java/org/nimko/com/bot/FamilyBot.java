@@ -284,10 +284,13 @@ public abstract class FamilyBot {
    */
   private void sendLamaResponse(final String question, final IncomingMessage message,
       final Long chatId) {
+    // Translations are resolved here: the request locale is thread-bound.
+    final String header = BotUtils.lamaHeader(i18nService.getTranslate("lama.name"));
+    final String error = i18nService.getTranslate("lama.error");
     final IncomingMessage replyTo = message.getReplyToMessage();
     final String quoted = replyTo != null ? BotUtils.stripLamaMark(replyTo.getText()) : null;
     if (StringUtils.isAllBlank(question, quoted)) {
-      sendLamaReply(chatId, i18nService.getTranslate("lama.emptyPrompt"));
+      sendLamaReply(chatId, header, i18nService.getTranslate("lama.emptyPrompt"));
       return;
     }
     log.info("Sending question to the local model for chat {} ({} characters)", chatId,
@@ -305,17 +308,17 @@ public abstract class FamilyBot {
           throw new IllegalStateException("empty answer");
         }
         lamaMemory.add(chatId, author, question, answer);
-        sendLamaReply(chatId, answer);
+        sendLamaReply(chatId, header, answer);
       } catch (final Exception e) {
         log.error("Local model failed for chat {}: {}", chatId, e.getMessage());
-        sendLamaReply(chatId, i18nService.getTranslate("lama.error"));
+        sendLamaReply(chatId, header, error);
       }
     });
   }
 
   /** Both assistants write from one bot account, so the local one marks its messages. */
-  private void sendLamaReply(final Long chatId, final String text) {
-    botSenderService.sendReply(chatId, BotUtils.LAMA_MARK + text, null);
+  private void sendLamaReply(final Long chatId, final String header, final String text) {
+    botSenderService.sendReply(chatId, header + text, null);
   }
 
   private boolean isReplyToLama(final IncomingMessage message) {
