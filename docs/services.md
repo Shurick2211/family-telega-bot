@@ -12,6 +12,7 @@
 | `I18nService` | `getTranslate(key[, args])` по локали из `TranslationContext`; при отсутствии ключа возвращает сам ключ и пишет warn |
 | `TranslationContext` | ThreadLocal с текущей `Locale` |
 | `TermuxService` | `termux-*` команды: батарея, TTS, фото, фонарик, мигание фонарика (работает только на телефоне) |
+| `MqttListenerService` | Подписка на `MQTT_TOPICS`, лог сообщений, последнее значение каждого топика в памяти; переподключается сам |
 | `ScheduledService` | Крон-задачи (ниже) |
 | `dto/BatteryStatusDto` | Ответ `termux-battery-status` |
 

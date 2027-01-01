@@ -129,6 +129,29 @@
       color: #2c5c8f;
     }
 
+    .sensors {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 22px;
+      margin-bottom: 32px;
+    }
+    .sensor {
+      padding: 18px 24px;
+      text-align: center;
+      background: var(--card);
+      border: 1px solid rgba(74, 144, 217, 0.16);
+      border-radius: 18px;
+      box-shadow: 0 14px 30px rgba(27, 39, 51, 0.08);
+    }
+    .sensor h2 { margin: 0 0 12px; font-size: 1.1rem; }
+    .sensor-values { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px 36px; }
+    .sensor [hidden] { display: none; }
+    .sensor-value { font-size: 2rem; font-weight: 700; }
+    .sensor-value.missing { font-size: 1rem; font-weight: 400; }
+    .sensor-label, .sensor-time { font-size: 0.85rem; color: var(--muted); }
+    .sensor-time { margin-top: 8px; }
+
     .china {
       margin-top: 32px;
       text-align: center;
@@ -185,6 +208,46 @@
       четверо людей, які люблять технології, навчання та підтримувати одне одного.
     </p>
   </header>
+
+  <div class="sensors">
+  <section class="sensor" aria-live="polite">
+    <h2>Погода надворі</h2>
+    <div class="sensor-values" id="outdoor-values">
+      <div>
+        <div class="sensor-value" id="outdoor-temperature">…</div>
+        <div class="sensor-label">🌡 Температура</div>
+        <div class="sensor-time" id="outdoor-temperature-time"></div>
+      </div>
+      <div>
+        <div class="sensor-value" id="outdoor-humidity">…</div>
+        <div class="sensor-label">💧 Вологість</div>
+        <div class="sensor-time" id="outdoor-humidity-time"></div>
+      </div>
+    </div>
+    <div class="sensor-value missing" id="outdoor-unavailable" hidden>Сенсор недоступний</div>
+  </section>
+  <section class="sensor" aria-live="polite">
+    <h2>У кімнаті</h2>
+    <div class="sensor-values" id="room-values">
+      <div>
+        <div class="sensor-value" id="room-temperature">…</div>
+        <div class="sensor-label">🌡 Температура</div>
+        <div class="sensor-time" id="room-temperature-time"></div>
+      </div>
+      <div>
+        <div class="sensor-value" id="room-humidity">…</div>
+        <div class="sensor-label">💧 Вологість</div>
+        <div class="sensor-time" id="room-humidity-time"></div>
+      </div>
+      <div>
+        <div class="sensor-value" id="room-pressure">…</div>
+        <div class="sensor-label">🧭 Тиск</div>
+        <div class="sensor-time" id="room-pressure-time"></div>
+      </div>
+    </div>
+    <div class="sensor-value missing" id="room-unavailable" hidden>Сенсор недоступний</div>
+  </section>
+  </div>
 
   <section class="grid">
     <article class="card clickable" onclick="location.href='/nimko_o_cv'">
@@ -255,5 +318,48 @@
     <p>Зроблено з <span class="heart">♥</span> родиною Німко</p>
   </footer>
 </div>
+<script>
+  (function () {
+    var GROUPS = {
+      outdoor: { temperature: '°C', humidity: '%' },
+      room: { temperature: '°C', humidity: '%', pressure: 'мм рт. ст.' }
+    };
+
+    function show(id, unit, data) {
+      var value = document.getElementById(id);
+      value.textContent = data ? data.value + ' ' + unit : 'сенсор недоступний';
+      value.classList.toggle('missing', !data);
+      document.getElementById(id + '-time').textContent = data ? data.time : '';
+    }
+
+    function render(data) {
+      Object.keys(GROUPS).forEach(function (group) {
+        var units = GROUPS[group];
+        var readings = data[group] || {};
+        var none = Object.keys(units).every(function (name) { return !readings[name]; });
+        document.getElementById(group + '-values').hidden = none;
+        document.getElementById(group + '-unavailable').hidden = !none;
+        Object.keys(units).forEach(function (name) {
+          show(group + '-' + name, units[name], readings[name]);
+        });
+      });
+    }
+
+    function refresh() {
+      fetch('/api/sensor', { cache: 'no-store' })
+        .then(function (response) {
+          if (!response.ok) {
+            throw new Error(response.status);
+          }
+          return response.json();
+        })
+        .then(render)
+        .catch(function () { render({}); });
+    }
+
+    refresh();
+    setInterval(refresh, 60000);
+  })();
+</script>
 </body>
 </html>

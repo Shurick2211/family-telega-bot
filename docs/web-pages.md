@@ -12,6 +12,12 @@
 | `/hello` (ссылка) | на странице добавлена кнопка «Китайські картки» → `/china` | — |
 | `/china` | редирект 302 на https://nata170282-pixel.github.io/chinese-flashcards/ | `china()` |
 
+## Виджет датчика
+
+`/hello` раз в минуту запрашивает `GET /api/sensor` (`api/SensorController`) и показывает из MQTT уличные
+температуру и влажность и комнатные температуру, влажность и давление (мм рт. ст.). Значения старше 10 минут не отдаются (`null`), виджет пишет, что
+сенсор недоступен. Эндпоинт публичный.
+
 ## Соглашения
 
 - Константа `private static final String XXX_PAGE = "static/<file>.html";` + метод с `@GetMapping(value = "/<route>", produces = MediaType.TEXT_HTML_VALUE)`.

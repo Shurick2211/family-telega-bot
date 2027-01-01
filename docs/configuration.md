@@ -25,6 +25,12 @@
 | `TRANSCRIPTION_MODEL` | нет | `gemini-3.5-flash-lite` | Расшифровка |
 | `TTS_MODEL` | нет | `gemini-3.1-flash-tts-preview` | Озвучка |
 | `TTS_VOICE` | нет | `Puck` | Голос TTS |
+| `OLLAMA_BASE_URL` | нет | `http://localhost:11434` | Ollama для ответов «лама» (Termux, тот же телефон) |
+| `OLLAMA_MODEL` | нет | `bot-qwen` | Локальная модель для «лама» |
+| `MQTT_ENABLED` | нет | `false` | Приём из MQTT и команда `/sensor` |
+| `MQTT_URL` | нет | `tcp://localhost:1883` | Брокер |
+| `MQTT_USERNAME` / `MQTT_PASSWORD` | нет | `mqtt` / `mqtt` | Учётка брокера |
+| `MQTT_TOPICS` | нет | `temp-hum/temperature`, `temp-hum/humidity`, `temp-hum/room/{temperature,humidity,pressure}` | Топики через запятую; `/sensor` и `/hello` читают именно эти пять |
 
 `AiChatProperties.isConfigured()` = заданы base-url, ключ, модель (и второй ключ, если `ENABLE_SECONDARY`).
 

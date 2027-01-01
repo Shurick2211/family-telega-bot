@@ -5,6 +5,7 @@ import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.nimko.com.ai.AiChatService;
+import org.nimko.com.ai.LocalAiChatService;
 import org.nimko.com.bot.BotSenderService;
 import org.nimko.com.bot.FamilyBot;
 import org.nimko.com.bot.commands.CommandProcess;
@@ -26,12 +27,12 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 public class TelegramFamilyBot extends FamilyBot implements LongPollingUpdateConsumer {
 
   public TelegramFamilyBot(final String botUsername, final AiChatService aiChatService,
-      final AudioConverter audioConverter, final MediaDownloadService mediaDownloadService,
+      final LocalAiChatService localAiChatService, final AudioConverter audioConverter, final MediaDownloadService mediaDownloadService,
       final boolean needAutoTranscribe, final I18nService i18nService,
       final BotSenderService botSenderService, final List<CommandProcess> commandProcesses,
       final MediaFileService mediaFileService, final ChatContextRepository chatContextRepository,
       final ObjectMapper objectMapper, final long newsChatId) {
-    super(botUsername, aiChatService, audioConverter, mediaDownloadService, needAutoTranscribe,
+    super(botUsername, aiChatService, localAiChatService, audioConverter, mediaDownloadService, needAutoTranscribe,
         i18nService, botSenderService, commandProcesses, mediaFileService, chatContextRepository,
         objectMapper, newsChatId);
   }

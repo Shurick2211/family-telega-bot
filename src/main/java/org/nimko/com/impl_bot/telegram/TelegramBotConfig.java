@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.nimko.com.ai.AiChatService;
+import org.nimko.com.ai.LocalAiChatService;
 import org.nimko.com.bot.BotSenderService;
 import org.nimko.com.bot.commands.CommandProcess;
 import org.nimko.com.config.AiChatProperties;
@@ -32,6 +33,7 @@ public class TelegramBotConfig {
       final TelegramBotsLongPollingApplication telegramBotsLongPollingApplication,
       final TelegramBotProperties telegramProperties,
       final AiChatService aiChatService,
+      final LocalAiChatService localAiChatService,
       final AiChatProperties aiProperties,
       final AudioConverter audioConverter,
       final I18nService i18nService,
@@ -52,8 +54,9 @@ public class TelegramBotConfig {
             botSenderService, telegramProperties.downloaderEndpoint());
         telegramBotsLongPollingApplication.registerBot(
             telegramProperties.token(),
-            new TelegramFamilyBot(telegramProperties.username(), aiChatService, audioConverter,
-                mediaDownloadService, telegramProperties.needAutoTranscribe(), i18nService,
+            new TelegramFamilyBot(telegramProperties.username(), aiChatService, localAiChatService,
+                audioConverter, mediaDownloadService, telegramProperties.needAutoTranscribe(),
+                i18nService,
                 botSenderService, commandProcesses, telegramFileService, chatContextRepository,
                 objectMapper, telegramProperties.newsChatId()));
         log.info("Telegram bot registered: {}", telegramProperties.username());

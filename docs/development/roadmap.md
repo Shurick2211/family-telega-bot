@@ -21,7 +21,11 @@
 
 | Статус | Задача | Цель | Спека | Начато |
 |---|---|---|---|---|
+| 🔄 | Комнатный датчик в `/sensor` и на `/hello` | 3 | [006](specs/006-room-sensor/spec.md) | 2027-01-01 |
+| 🔄 | Виджет датчика на странице /hello | 3 | [005](specs/005-hello-sensor-widget/spec.md) | 2027-01-01 |
+| 🔄 | Приём сообщений из MQTT и команда `/sensor` | 3 | [004](specs/004-mqtt-listener/spec.md) | 2027-01-01 |
 | 🔄 | Fallback моделей Gemini и резервный API-ключ (ветка `fuature/local-llm`, есть незакоммиченные правки `AiChatService`, `GeminiModelFallback`, `FamilyBot`) | 2 | — | 2026-12 |
+| ✅ | Ключевое слово «лама»: ответы локальной AI-модели (Ollama) — завершено 2026-12-26 | 2 | [003](specs/003-lama-command/spec.md) | 2026-12-26 |
 
 ## Запланировано
 
